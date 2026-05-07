@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Prayer Cron</title>
+  </head>
+  <body>
+    <h1><%= message %></h1>
+
+    <button id="enable">Aktifkan Audio</button>
+    <p id="status">Belum tersambung</p>
+
+    <audio id="player" src="/audio/notif.mp3" preload="auto"></audio>
+
+    <script>
+      const player = document.getElementById("player");
+      const status = document.getElementById("status");
+      const enableBtn = document.getElementById("enable");
+
+      // browser blok autoplay sampai ada user gesture, jadi user wajib klik sekali dulu
+      // trik: play + pause cepat biar audio "diizinkan" buat di-play tanpa klik selanjutnya
+      enableBtn.addEventListener("click", async () => {
+        try {
+          await player.play();
+          player.pause();
+          player.currentTime = 0;
+          enableBtn.disabled = true;
+          enableBtn.textContent = "Audio aktif";
+        } catch (err) {
+          alert("Gagal aktifkan audio: " + err.message);
+        }
+      });
+
+      // EventSource = client SSE bawaan browser, otomatis reconnect kalau koneksi putus
+      const es = new EventSource("/events");
+
+      es.onopen = () => {
+        status.textContent =
+          "Tersambung — menunggu cron tick... Besarkan volume biar gak kelewat saat audio jalan";
+      };
+
+      es.onerror = () => {
+        status.textContent = "Koneksi terputus, mencoba reconnect...";
+      };
+
+      // dipanggil tiap kali server push event lewat /events
+      es.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+
+        if (data.type === "play") {
+          // reset ke awal kalau audio masih jalan dari tick sebelumnya
+          player.currentTime = 0;
+          player.play().catch((err) => {
+            status.textContent = "Audio diblok browser, klik 'Aktifkan Audio' dulu";
+          });
+        }
+      };
+    </script>
+  </body>
+</html>
